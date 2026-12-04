@@ -1,0 +1,1 @@
+{"environment":"PROD","model":"Sales","server":"sql-dev.example.local","database":"Sales","connectionId":"dev-sales","expectedConnectionId":"prod-sales","gateway":"GW-UAT","expectedGateway":"GW-PROD","authentication":"OAuth","credentialsConfigured":true,"parameters":{"Environment":"DEV"}}
