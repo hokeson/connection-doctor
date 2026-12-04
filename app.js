@@ -1,2 +1,306 @@
-const $=id=>document.getElementById(id);const rules=[
-{m:/DMTS_OAuthTokenRefreshFailedError|refresh token (has )?expired/i,c:'OAuth token refresh failed',l:'Authentication / OAuth token'},{m:/DMTS_OAuthFailedToGetResourceIdError/i,c:'OAuth resource unavailable',l:'OAuth configuration / connector'},{m:/missing credentials|invalid credentials|credentials.*invalid/i,c:'Credentials issue',l:'Stored credentials / connection'},{m:/gateway.*offline|offline.*gateway/i,c:'Gateway unavailable',l:'On-premises data gateway'},{m:/429|too many requests|rate.?limit/i,c:'HTTP 429 / throttling',l:'Source API'},{m:/401|unauthorized/i,c:'HTTP 401 / Unauthorized',l:'Authentication'},{m:/403|forbidden|access.?denied/i,c:'HTTP 403 / Access denied',l:'Authorization'},{m:/timeout|timed out/i,c:'Timeout',l:'Source / query execution'},{m:/dynamic data source|dynamic.*source/i,c:'Dynamic data source',l:'Power Query refreshability'},{m:/Formula.Firewall|privacy.*firewall|privacy levels/i,c:'Privacy / Formula Firewall',l:'Power Query privacy'},{m:/certificate|SSL|TLS|trust relationship/i,c:'TLS / certificate',l:'Transport security'},{m:/column.*not found|field.*not found|field .*wasn.t found/i,c:'Missing column / field',l:'Schema drift'},{m:/key didn.t match any rows|key.*did not match/i,c:'Navigation key mismatch',l:'Schema / navigation'},{m:/scheduled refresh.*disabled/i,c:'Scheduled refresh disabled',l:'Refresh configuration'},{m:/name resolution|host.*not.*resolved|DNS/i,c:'Name resolution',l:'DNS'},{m:/connection refused|could not connect|server.*not found/i,c:'Connection failure',l:'Network / endpoint'},{m:/DataFormat.Error|type mismatch|cannot convert/i,c:'Data format mismatch',l:'Power Query transformation'},{m:/duplicate|duplicates/i,c:'Duplicate rows',l:'Pagination / source shaping'},{m:/OLE DB|ODBC error|Npgsql/i,c:'Provider error',l:'Driver / source provider'},{m:/out of memory|resource governing|memory limit/i,c:'Memory / resource limit',l:'Capacity / mashup resource'},{m:/Web.Contents|web data source/i,c:'Web source refresh',l:'Power Query Web connector'},{m:/Snowflake/i,c:'Snowflake connectivity',l:'Snowflake connection'},{m:/PostgreSQL/i,c:'PostgreSQL connectivity',l:'PostgreSQL connection'},{m:/MySQL/i,c:'MySQL connectivity',l:'MySQL connection'},{m:/SQL Server|Sql.Database|MSSQL/i,c:'SQL Server connectivity',l:'SQL Server connection'},{m:/Expression.Error/i,c:'Expression.Error',l:'Power Query expression'},{m:/refresh failed|last refresh failed/i,c:'Generic refresh failure',l:'Unknown until more evidence'}];const steps={Authentication:['Verify the exact identity and credential used by Service.','Check token audience/scope or credential validity.','Run one controlled refresh after one change.'],Authorization:['Confirm the affected identity.','Validate source permissions and object scope.','Check Service-side policy differences.'],DNS:['Confirm the exact hostname.','Compare name resolution from the actual refresh execution path.','Escalate managed DNS filtering when environments differ.'],'On-premises data gateway':['Verify the intended gateway cluster is online.','Verify semantic model mapping to the intended connection.','Check source reachability from the gateway host.'],'Source API':['Honor Retry-After when present.','Reduce request frequency.','Validate pagination and retry logic.'],'Schema drift':['Inspect current source schema.','Locate the first step referencing the missing field.','Confirm whether the source change is intentional.']};function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]))}function sensitive(t){const h=[];if(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/.test(t))h.push('email');if(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{19,}\b/i.test(t))h.push('GUID');if(/https?:\/\/\S+/i.test(t))h.push('URL');if(/(token|secret|password|client_secret)\s*[:=]\s*\S+/i.test(t))h.push('possible secret');return h}function redact(t){return t.replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g,'[EMAIL]').replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{19,}\b/ig,'[GUID]').replace(/https?:\/\/\S+/ig,'[URL]').replace(/((?:token|secret|password|client_secret)\s*[:=]\s*)\S+/ig,'$1[REDACTED]')}function privacy(){const h=sensitive($('error').value),a=$('privacyAlert');a.classList.toggle('hidden',!h.length);if(h.length)a.textContent='Potential identifying/sensitive values detected: '+h.join(', ')+'. Consider redacting.'}function analyze(){const text=$('error').value.trim(),out=$('result');if(!text)return;const r=rules.find(x=>x.m.test(text));out.classList.remove('hidden');if(!r){out.innerHTML='<h2>No confident pattern match</h2><p><b>Unknown:</b> preserve the full code and underlying message rather than guessing.</p>';return}const s=steps[r.l]||['Preserve the complete underlying error and affected identity/source.','Validate the configuration at the identified layer.','Change one variable at a time and run a controlled retest.'];out.innerHTML=`<h2>${esc(r.c)}</h2><div class="facts"><div class="fact"><small>Confirmed</small>Pattern matched in supplied text.</div><div class="fact"><small>Probable layer</small>${esc(r.l)}</div><div class="fact"><small>Unknown</small>Exact root cause until checks are completed.</div></div><h3>Recommended checks</h3><ol>${s.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`}let config=null;const sample={environment:'PROD',model:'Sales',server:'sql-dev.example.local',database:'Sales',connectionId:'dev-sales',expectedConnectionId:'prod-sales',gateway:'GW-UAT',expectedGateway:'GW-PROD',authentication:'OAuth',credentialsConfigured:true,parameters:{Environment:'DEV'}};function audit(c){const f=[],env=String(c.environment||'').toUpperCase(),add=(s,t,m)=>f.push({s,t,m});add(c.model?'pass':'warning','Model identification',c.model||'Model name missing.');add(env==='PROD'&&/dev|test|uat/i.test(c.server||'')?'error':'pass','Server environment',c.server||'Server not supplied.');add(env==='PROD'&&/dev|test|uat/i.test(c.database||'')?'error':'pass','Database environment',c.database||'Database not supplied.');add(c.expectedConnectionId&&c.connectionId!==c.expectedConnectionId?'error':'pass','Connection mapping',`${c.connectionId||'missing'} / expected ${c.expectedConnectionId||'not supplied'}`);add(c.expectedGateway&&c.gateway!==c.expectedGateway?'warning':'pass','Gateway mapping',`${c.gateway||'missing'} / expected ${c.expectedGateway||'not supplied'}`);add(env==='PROD'&&/oauth|user|organizational/i.test(c.authentication||'')?'warning':'pass','Authentication',c.authentication||'Unknown');add(c.credentialsConfigured===false?'error':c.credentialsConfigured===true?'pass':'warning','Credentials configured',String(c.credentialsConfigured));add(env&&c.parameters&&c.parameters.Environment&&String(c.parameters.Environment).toUpperCase()!==env?'error':'pass','Environment parameter',c.parameters?.Environment||'Not supplied');add('pass','Read-only analysis','No Power BI configuration changed.');add('pass','Local processing','Audit executed in this browser.');return f}function renderAudit(){if(!config){$('fileState').textContent='Load JSON or sample first.';return}const f=audit(config),cnt=s=>f.filter(x=>x.s===s).length,out=$('auditResult');out.classList.remove('hidden');out.innerHTML=`<hr><h3>${esc(config.model||'Configuration')} audit</h3><p><b>${cnt('pass')} passed · ${cnt('warning')} warnings · ${cnt('error')} errors</b></p>${f.map(x=>`<p><b>${x.s.toUpperCase()} · ${esc(x.t)}</b><br>${esc(x.m)}</p>`).join('')}<button id="exportReport" class="secondary">Export report</button>`;$('exportReport').onclick=()=>{const txt=['# Connection Doctor Audit','',...f.map(x=>`- ${x.s.toUpperCase()} | ${x.t}: ${x.m}`)].join('\n'),b=new Blob([txt],{type:'text/markdown'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='connection-doctor-audit.md';a.click();URL.revokeObjectURL(a.href)}}$('error').addEventListener('input',privacy);$('redact').onclick=()=>{$('error').value=redact($('error').value);privacy()};$('analyze').onclick=analyze;$('sample').onclick=()=>{config=sample;$('fileState').textContent='Built-in synthetic PROD sample loaded.'};$('configFile').onchange=e=>{const file=e.target.files[0];if(!file)return;const rd=new FileReader();rd.onload=()=>{try{config=JSON.parse(rd.result);$('fileState').textContent='Loaded '+file.name+' locally.'}catch{config=null;$('fileState').textContent='Invalid JSON.'}};rd.readAsText(file)};$('runAudit').onclick=renderAudit;
+const $ = id => document.getElementById(id);
+
+// Identifier shapes that must never drive a diagnosis (Activity ID, Request ID, correlation IDs).
+const GUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/ig;
+const LONG_ID_RE = /\b(?=[0-9a-f]*\d)[0-9a-f]{12,}\b/ig;
+
+const rules = [
+  {m: /DMTS_OAuthTokenRefreshFailedError|refresh token (has )?expired/i, c: 'OAuth token refresh failed', l: 'Authentication / OAuth token'},
+  {m: /DMTS_OAuthFailedToGetResourceIdError/i, c: 'OAuth resource unavailable', l: 'OAuth configuration / connector'},
+  {m: /missing credentials|invalid credentials|credentials.*invalid|credentials.*expired/i, c: 'Credentials issue', l: 'Stored credentials / connection'},
+  {m: /gateway.*(offline|unreachable|not reachable|could not be reached|cannot be reached|unavailable|not responding)|offline.*gateway|DM_GWPipeline_Gateway\w*/i, c: 'Gateway unavailable', l: 'On-premises data gateway'},
+  {m: /\b429\b|too many requests|rate.?limit/i, c: 'HTTP 429 / throttling', l: 'Source API'},
+  {m: /\b401\b|unauthorized/i, c: 'HTTP 401 / Unauthorized', l: 'Authentication'},
+  {m: /\b403\b|forbidden|access.?denied/i, c: 'HTTP 403 / Access denied', l: 'Authorization'},
+  {m: /timeout|timed out/i, c: 'Timeout', l: 'Source / query execution'},
+  {m: /dynamic data source|dynamic.*source/i, c: 'Dynamic data source', l: 'Power Query refreshability'},
+  {m: /Formula.Firewall|privacy.*firewall|privacy levels/i, c: 'Privacy / Formula Firewall', l: 'Power Query privacy'},
+  {m: /certificate|\bSSL\b|\bTLS\b|trust relationship/i, c: 'TLS / certificate', l: 'Transport security'},
+  {m: /column.*not found|field.*not found|field .*wasn.t found/i, c: 'Missing column / field', l: 'Schema drift'},
+  {m: /key didn.t match any rows|key.*did not match/i, c: 'Navigation key mismatch', l: 'Schema / navigation'},
+  {m: /scheduled refresh.*disabled/i, c: 'Scheduled refresh disabled', l: 'Refresh configuration'},
+  {m: /name resolution|host.*not.*resolved|\bDNS\b/i, c: 'Name resolution', l: 'DNS'},
+  {m: /connection refused|could not connect|server.*not found/i, c: 'Connection failure', l: 'Network / endpoint'},
+  {m: /DataFormat.Error|type mismatch|cannot convert/i, c: 'Data format mismatch', l: 'Power Query transformation'},
+  {m: /duplicate|duplicates/i, c: 'Duplicate rows', l: 'Pagination / source shaping'},
+  {m: /OLE DB|ODBC error|Npgsql/i, c: 'Provider error', l: 'Driver / source provider'},
+  {m: /out of memory|resource governing|memory limit/i, c: 'Memory / resource limit', l: 'Capacity / mashup resource'},
+  {m: /Web.Contents|web data source/i, c: 'Web source refresh', l: 'Power Query Web connector'},
+  {m: /Snowflake/i, c: 'Snowflake connectivity', l: 'Snowflake connection'},
+  {m: /PostgreSQL/i, c: 'PostgreSQL connectivity', l: 'PostgreSQL connection'},
+  {m: /MySQL/i, c: 'MySQL connectivity', l: 'MySQL connection'},
+  {m: /SQL Server|Sql.Database|MSSQL/i, c: 'SQL Server connectivity', l: 'SQL Server connection'},
+  {m: /Expression.Error/i, c: 'Expression.Error', l: 'Power Query expression'},
+  {m: /refresh failed|last refresh failed/i, c: 'Generic refresh failure', l: 'Unknown until more evidence'}
+];
+
+const steps = {
+  'Authentication / OAuth token': [
+    'Open the semantic model settings in the Power BI Service, go to Data source credentials and sign in again (Edit credentials) with the intended account.',
+    'Check whether that account recently changed its password, lost access, or is affected by MFA, Conditional Access or token lifetime policies.',
+    'For production models, consider a service principal or a shared connection instead of a personal OAuth sign-in.',
+    'Run one controlled refresh after re-authenticating and confirm it succeeds before changing anything else.'
+  ],
+  'OAuth configuration / connector': [
+    'Confirm the data source URL/resource matches what the connector expects (no typos, correct tenant or region).',
+    'Re-enter the OAuth credentials for that exact data source in the semantic model settings.',
+    'Check that the connector supports OAuth for this source in the Service, not only in Desktop.'
+  ],
+  'Stored credentials / connection': [
+    'Open Data source credentials (or the gateway/cloud connection) and re-enter the credentials.',
+    'Confirm the account is not locked, expired, or missing permissions on the source.',
+    'Verify the model is bound to the connection you just updated, then run one controlled refresh.'
+  ],
+  Authentication: [
+    'Verify the exact identity and credential used by Service.',
+    'Check token audience/scope or credential validity.',
+    'Run one controlled refresh after one change.'
+  ],
+  Authorization: [
+    'Confirm the affected identity.',
+    'Validate source permissions and object scope.',
+    'Check Service-side policy differences.'
+  ],
+  DNS: [
+    'Confirm the exact hostname.',
+    'Compare name resolution from the actual refresh execution path.',
+    'Escalate managed DNS filtering when environments differ.'
+  ],
+  'On-premises data gateway': [
+    'Verify the intended gateway cluster is online.',
+    'Verify semantic model mapping to the intended connection.',
+    'Check source reachability from the gateway host.'
+  ],
+  'Source API': [
+    'Honor Retry-After when present.',
+    'Reduce request frequency.',
+    'Validate pagination and retry logic.'
+  ],
+  'Schema drift': [
+    'Inspect current source schema.',
+    'Locate the first step referencing the missing field.',
+    'Confirm whether the source change is intentional.'
+  ],
+  'Source / query execution': [
+    'Check how long the same query runs directly against the source.',
+    'Look for missing query folding or heavy steps that pull too much data.',
+    'Compare with the refresh timeout limits of the Service/capacity and reduce the work (filters, incremental refresh).'
+  ],
+  'Network / endpoint': [
+    'Confirm the server name and port.',
+    'Test reachability from the actual refresh path (gateway host or cloud).',
+    'Check firewalls and IP allow-lists on the source.'
+  ],
+  'Transport security': [
+    'Check the certificate chain and expiry on the source endpoint.',
+    'Confirm the refresh path (gateway host) trusts the issuing CA.',
+    'Avoid disabling encryption as a fix; correct the certificate instead.'
+  ],
+  'Power Query privacy': [
+    'Review privacy levels of every source combined in the query.',
+    'Make sure Desktop and Service use the same privacy level settings.',
+    'Restructure queries so sources are combined in a supported way.'
+  ],
+  'Power Query refreshability': [
+    'Find the step that builds a URL or path dynamically.',
+    'Use a static base URL with RelativePath/Query options so the Service can validate the source.',
+    'Re-publish and confirm the source shows up in Data source credentials.'
+  ],
+  'Refresh configuration': [
+    'Check the scheduled refresh settings of the semantic model.',
+    'Look at the refresh history for repeated failures that disabled it.',
+    'Fix the underlying failure before re-enabling the schedule.'
+  ],
+  'Capacity / mashup resource': [
+    'Check capacity metrics around the refresh time.',
+    'Reduce data volume or split the refresh (incremental refresh, fewer parallel tables).',
+    'Retry outside peak hours to confirm resource pressure.'
+  ]
+};
+const genericSteps = [
+  'Preserve the complete underlying error and affected identity/source.',
+  'Validate the configuration at the identified layer.',
+  'Change one variable at a time and run a controlled retest.'
+];
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c]));
+}
+
+const EMAIL_RE = /[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g;
+const URL_RE = /https?:\/\/\S+/ig;
+const BEARER_RE = /\bBearer\s+[A-Za-z0-9\-._~+\/]+=*/ig;
+const JWT_RE = /\beyJ[\w-]+\.[\w-]+\.[\w-]*/g;
+const SECRET_RE = /((?:token|secret|password|pwd|client_secret|api[_-]?key)\s*[:=]\s*)\S+/ig;
+
+function sensitive(t) {
+  const h = [];
+  const test = re => { re.lastIndex = 0; return re.test(t); };
+  if (test(EMAIL_RE)) h.push('email');
+  if (test(GUID_RE)) h.push('GUID');
+  if (test(URL_RE)) h.push('URL');
+  if (test(BEARER_RE) || test(JWT_RE)) h.push('bearer/JWT token');
+  if (test(SECRET_RE)) h.push('possible secret');
+  return h;
+}
+
+function redact(t) {
+  return t
+    .replace(URL_RE, '[URL]')
+    .replace(EMAIL_RE, '[EMAIL]')
+    .replace(GUID_RE, '[GUID]')
+    .replace(BEARER_RE, 'Bearer [REDACTED]')
+    .replace(JWT_RE, '[TOKEN]')
+    .replace(SECRET_RE, '$1[REDACTED]');
+}
+
+function privacy() {
+  const h = sensitive($('error').value), a = $('privacyAlert');
+  a.classList.toggle('hidden', !h.length);
+  if (h.length) a.textContent = 'Potential identifying/sensitive values detected: ' + h.join(', ') + '. Consider redacting.';
+}
+
+// Remove IDs before matching so digits inside them (e.g. "...4290-..." or "77401aaa") are not read as HTTP status codes.
+function forMatching(text) {
+  return text.replace(GUID_RE, ' ').replace(LONG_ID_RE, ' ');
+}
+
+function contextNotes(rule) {
+  const notes = [], desktop = $('desktop').value, gw = $('gateway').value, auth = $('auth').value;
+  if (desktop === 'yes') notes.push('Refresh works in Desktop, so the difference is most likely on the Service side (stored credentials, gateway/connection mapping, privacy levels, or the identity used by the Service).');
+  if (desktop === 'no') notes.push('Refresh also fails in Desktop, so start with the source, the query, or the credentials themselves before looking at Service configuration.');
+  if (gw === 'personal') notes.push('A personal gateway runs under one user and one machine; check that the machine is on and the user is still signed in.');
+  if (gw === 'none' && rule && rule.l === 'On-premises data gateway') notes.push('You selected no gateway, but the error mentions one. Check whether the model is actually mapped to a gateway connection.');
+  if (gw === 'standard' && rule && rule.l === 'On-premises data gateway') notes.push('Check the standard gateway cluster status and every member in it, not only the primary node.');
+  if (auth === 'oauth' && rule && /OAuth/.test(rule.l)) notes.push('OAuth2 sign-ins are tied to a user and their token can expire or be revoked; re-authentication is the usual first step.');
+  if (auth === 'sp' && rule && /OAuth|credentials/i.test(rule.l)) notes.push('With a service principal, check that its client secret or certificate has not expired and that it still has access to the source.');
+  if (auth === 'basic' && rule && /credentials|Authentication/i.test(rule.l)) notes.push('With Basic authentication, check whether the password changed or the account was locked.');
+  return notes;
+}
+
+function analyze() {
+  const text = $('error').value.trim(), out = $('result');
+  if (!text) return;
+  const clean = forMatching(text);
+  const matches = rules.filter(x => x.m.test(clean));
+  const r = matches[0];
+  out.classList.remove('hidden');
+  const notes = contextNotes(r);
+  const notesHtml = notes.length ? `<h3>Based on the context you selected</h3><ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  if (!r) {
+    out.innerHTML = '<h2>No confident pattern match</h2><p><b>Unknown:</b> preserve the full code and underlying message rather than guessing.</p>' + notesHtml;
+    return;
+  }
+  const s = steps[r.l] || genericSteps;
+  const others = matches.slice(1, 4);
+  const othersHtml = others.length ? `<h3>Other signals in the text</h3><ul>${others.map(x => `<li>${esc(x.c)} (${esc(x.l)})</li>`).join('')}</ul>` : '';
+  out.innerHTML = `<h2>${esc(r.c)}</h2><div class="facts"><div class="fact"><small>Confirmed</small>Pattern matched in supplied text.</div><div class="fact"><small>Probable layer</small>${esc(r.l)}</div><div class="fact"><small>Unknown</small>Exact root cause until checks are completed.</div></div><h3>Recommended checks</h3><ol>${s.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${notesHtml}${othersHtml}`;
+}
+
+let config = null;
+// Fallback copy of sample-config.json, used when the file cannot be fetched (e.g. index.html opened via file://).
+const sample = {environment: 'PROD', model: 'Sales', server: 'sql-dev.example.local', database: 'Sales', connectionId: 'dev-sales', expectedConnectionId: 'prod-sales', gateway: 'GW-UAT', expectedGateway: 'GW-PROD', authentication: 'OAuth', credentialsConfigured: true, parameters: {Environment: 'DEV'}};
+
+// Normalizes environment names so "Production", "prd" and "PROD" are treated the same.
+function normEnv(v) {
+  const s = String(v || '').trim().toUpperCase();
+  if (/^(PROD|PRD|PRODUCTION|LIVE)$/.test(s)) return 'PROD';
+  if (/^(DEV|DEVELOPMENT)$/.test(s)) return 'DEV';
+  if (/^(TEST|TST|QA)$/.test(s)) return 'TEST';
+  if (/^(UAT|ACC|ACCEPTANCE|STAGING|STG|PREPROD)$/.test(s)) return 'UAT';
+  return s;
+}
+
+// Matches non-production markers only as whole name parts (sql-dev, dev01, test_db), not inside words like "latest" or "Graduates".
+const NONPROD_RE = /(^|[^a-z0-9])(dev|development|test|tst|uat|qa|stg|staging|preprod)(?=\d|[^a-z0-9]|$)/i;
+
+function audit(c) {
+  const f = [], env = normEnv(c.environment), add = (s, t, m, why) => f.push({s, t, m, why});
+  add(c.model ? 'pass' : 'warning', 'Model identification', c.model || 'Model name missing.',
+    c.model ? '' : 'Add the model name so the report can be tied to the right semantic model.');
+  const srvBad = env === 'PROD' && NONPROD_RE.test(c.server || '');
+  add(srvBad ? 'error' : 'pass', 'Server environment', c.server || 'Server not supplied.',
+    srvBad ? 'A PROD model points to a server whose name looks like DEV/TEST/UAT. Production would read non-production data. Point the data source (or its parameter) at the PROD server.' : '');
+  const dbBad = env === 'PROD' && NONPROD_RE.test(c.database || '');
+  add(dbBad ? 'error' : 'pass', 'Database environment', c.database || 'Database not supplied.',
+    dbBad ? 'A PROD model points to a database whose name looks like DEV/TEST/UAT. Switch it to the production database.' : '');
+  const connBad = c.expectedConnectionId && c.connectionId !== c.expectedConnectionId;
+  add(connBad ? 'error' : 'pass', 'Connection mapping', `${c.connectionId || 'missing'} / expected ${c.expectedConnectionId || 'not supplied'}`,
+    connBad ? 'The model is bound to a different connection than expected, so it may use the wrong credentials or source. Re-map it in the semantic model settings (Gateway and cloud connections).' : '');
+  const gwBad = c.expectedGateway && c.gateway !== c.expectedGateway;
+  add(gwBad ? 'warning' : 'pass', 'Gateway mapping', `${c.gateway || 'missing'} / expected ${c.expectedGateway || 'not supplied'}`,
+    gwBad ? 'The model refreshes through a different gateway than expected (for example a UAT gateway for a PROD model). Check the gateway assignment in the semantic model settings.' : '');
+  const authWarn = env === 'PROD' && /oauth|user|organizational/i.test(c.authentication || '');
+  add(authWarn ? 'warning' : 'pass', 'Authentication', c.authentication || 'Unknown',
+    authWarn ? 'Production uses a user-bound sign-in (OAuth/organizational account). The refresh breaks when that user\'s token expires, their password changes or they leave. Consider a service principal or a shared service account.' : '');
+  const cred = c.credentialsConfigured;
+  add(cred === false ? 'error' : cred === true ? 'pass' : 'warning', 'Credentials configured', String(cred),
+    cred === false ? 'Credentials are not configured, so the refresh cannot authenticate. Enter them in Data source credentials.' :
+    cred === true ? '' : 'The inventory does not say whether credentials are configured. Add "credentialsConfigured": true/false.');
+  const pEnv = c.parameters && c.parameters.Environment;
+  const pBad = env && pEnv && normEnv(pEnv) !== env;
+  add(pBad ? 'error' : 'pass', 'Environment parameter', pEnv || 'Not supplied',
+    pBad ? `The Environment parameter says ${pEnv} but the model is ${c.environment}. Queries that use this parameter will target the wrong environment. Set it to match.` : '');
+  add('pass', 'Read-only analysis', 'No Power BI configuration changed.', '');
+  add('pass', 'Local processing', 'Audit executed in this browser.', '');
+  return f;
+}
+
+function isConfig(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function clearAudit() {
+  $('auditResult').classList.add('hidden');
+  $('auditResult').innerHTML = '';
+}
+
+function renderAudit() {
+  if (!config) { clearAudit(); $('fileState').textContent = 'Load JSON or sample first.'; return; }
+  if (!isConfig(config)) { clearAudit(); $('fileState').textContent = 'Invalid configuration: expected a single JSON object (see Expected JSON format).'; return; }
+  const f = audit(config), cnt = s => f.filter(x => x.s === s).length, out = $('auditResult');
+  out.classList.remove('hidden');
+  out.innerHTML = `<hr><h3>${esc(config.model || 'Configuration')} audit</h3><p><b>${cnt('pass')} passed · ${cnt('warning')} warnings · ${cnt('error')} errors</b></p>${f.map(x => `<p><b>${esc(x.s.toUpperCase())} · ${esc(x.t)}</b><br>${esc(x.m)}${x.why ? `<br><span class="privacy">${esc(x.why)}</span>` : ''}</p>`).join('')}<button id="exportReport" class="secondary">Export report</button>`;
+  $('exportReport').onclick = () => {
+    const txt = ['# Connection Doctor Audit', '', ...f.map(x => `- ${x.s.toUpperCase()} | ${x.t}: ${x.m}${x.why ? `\n  - ${x.why}` : ''}`)].join('\n');
+    const b = new Blob([txt], {type: 'text/markdown'}), a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = 'connection-doctor-audit.md';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+}
+
+$('error').addEventListener('input', privacy);
+$('redact').onclick = () => { $('error').value = redact($('error').value); privacy(); };
+$('analyze').onclick = analyze;
+$('sample').onclick = async () => {
+  try {
+    const res = await fetch('sample-config.json', {cache: 'no-store'});
+    if (!res.ok) throw new Error(res.status);
+    config = await res.json();
+    $('fileState').textContent = 'Synthetic PROD sample loaded from sample-config.json.';
+  } catch {
+    config = sample;
+    $('fileState').textContent = 'Built-in synthetic PROD sample loaded.';
+  }
+};
+$('configFile').onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const parsed = JSON.parse(rd.result);
+      if (!isConfig(parsed)) throw new Error('not an object');
+      config = parsed;
+      $('fileState').textContent = 'Loaded ' + file.name + ' locally.';
+    } catch {
+      config = null;
+      clearAudit();
+      $('fileState').textContent = 'Invalid JSON: expected a single JSON object (see Expected JSON format).';
+    }
+  };
+  rd.readAsText(file);
+};
+$('runAudit').onclick = renderAudit;

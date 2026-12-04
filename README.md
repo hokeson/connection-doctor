@@ -10,7 +10,9 @@ Live prototype: https://<scrubbed-url-domain>/connection-doctor/
 
 - 25+ public error/context families covering OAuth, credentials, gateway, HTTP 401/403/429, timeouts, DNS, TLS, privacy firewall, schema drift, providers, databases and generic refresh failures.
 - Output separates **Confirmed**, **Probable layer**, and **Unknown** instead of claiming an RCA from a single error string.
-- Privacy scrubber detects common emails, GUIDs, URLs, and secret-shaped text and can redact them locally.
+- Privacy scrubber detects common emails, GUIDs, URLs, bearer/JWT tokens, and secret-shaped text and can redact them locally.
+- GUIDs and long IDs (Activity ID, Request ID) are ignored when matching, so digits inside them are not mistaken for HTTP 401/403/429.
+- The Desktop refresh / Gateway / Authentication selections add context-specific notes to the result, and other matched signals are listed below the primary one.
 
 ### Configuration Audit
 
@@ -26,6 +28,8 @@ Upload a JSON inventory or use `sample-config.json`. The audit checks:
 - environment parameter mismatch
 - read-only processing
 - local browser processing
+
+Every warning and error explains why it matters and what to change. Environment names are normalized, so `PROD`, `PRD`, `Production` and `Live` are treated as production, and DEV/TEST/UAT markers are matched only as whole name parts (`sql-dev`, `test_db`, `uat01`), not inside words such as `latest`.
 
 Audit results can be exported locally as Markdown.
 
