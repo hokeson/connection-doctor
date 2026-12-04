@@ -2,41 +2,87 @@
 
 Privacy-first, open-source Power BI refresh, gateway, authentication, and connection diagnostics.
 
-## Prototype
+Live prototype: https://<scrubbed-url-domain>/connection-doctor/
 
-The first MVP is a fully client-side error analyzer. Paste a Power BI refresh error and it matches a small curated set of public error families, separates confirmed evidence from likely interpretation, and returns ordered troubleshooting checks.
+## MVP 0.3
 
-### Current rules
+### Error Doctor
 
-- `DMTS_OAuthTokenRefreshFailedError`
-- `DMTS_OAuthFailedToGetResourceIdError`
-- missing / invalid credentials
-- gateway offline
-- HTTP 429 / rate limiting
+- 25+ public error/context families covering OAuth, credentials, gateway, HTTP 401/403/429, timeouts, DNS, TLS, privacy firewall, schema drift, providers, databases and generic refresh failures.
+- Output separates **Confirmed**, **Probable layer**, and **Unknown** instead of claiming an RCA from a single error string.
+- Privacy scrubber detects common emails, GUIDs, URLs, and secret-shaped text and can redact them locally.
+
+### Configuration Audit
+
+Upload a JSON inventory or use `sample-config.json`. The audit checks:
+
+- model identification
+- obvious DEV/TEST/UAT server drift in PROD
+- database environment drift
+- connection ID mismatch
+- gateway mismatch
+- authentication declaration / production user-bound OAuth review
+- credentials configuration flag
+- environment parameter mismatch
+- read-only processing
+- local browser processing
+
+Audit results can be exported locally as Markdown.
+
+## Example JSON
+
+```json
+{
+  "environment": "PROD",
+  "model": "Sales",
+  "server": "sql-prod.example.com",
+  "database": "Sales",
+  "connectionId": "prod-sales",
+  "expectedConnectionId": "prod-sales",
+  "gateway": "GW-PROD",
+  "expectedGateway": "GW-PROD",
+  "authentication": "ServicePrincipal",
+  "credentialsConfigured": true,
+  "parameters": {"Environment": "PROD"}
+}
+```
+
+Never include passwords, access tokens, refresh tokens, client secrets, customer confidential data, or other secrets.
 
 ## Privacy
 
-The prototype has no backend and makes no network requests from the analyzer. Pasted error text stays in the browser. Users should still remove passwords, secrets, tokens, tenant/customer identifiers, and other sensitive data before pasting diagnostic text.
+The current app is static and has no application backend. Error text and JSON files are processed by JavaScript in the browser. The audit is read-only and does not connect to or modify a Power BI tenant.
+
+## Validation plan
+
+Before building subscriptions, login, payments, or a backend, validate the free product with real users.
+
+Initial targets:
+
+- 5 independent testers
+- 3 report that it shortened troubleshooting
+- 2 submit a new error pattern or audit requirement
+- 1 asks for deeper paid help or an environment review
 
 ## Product direction
 
-1. Free: refresh error explainer
-2. Next: offline semantic-model configuration audit
-3. Later: gateway mapping and DEV/TEST/PROD comparison
-4. Optional paid service: expert troubleshooting and environment review
+1. Free error troubleshooting
+2. Local configuration audit
+3. Broader gateway and DEV/TEST/PROD comparison
+4. Only after validation: optional expert troubleshooting/environment review
 
-## Design principles
+## Principles
 
 - Evidence before diagnosis
-- Confirmed / probable / unknown are kept separate
-- Public-source knowledge only
+- Confirmed / probable / unknown remain separate
+- Public-source diagnostic knowledge only
 - Read-only diagnostics before remediation
-- No Microsoft, employer, or customer confidential information
-- No claim of Microsoft affiliation
+- No employer/customer confidential information
+- No Microsoft affiliation
 
-## Run locally
+## Development
 
-Open `index.html` in a modern browser. No build step is required.
+No build step is required. Open `index.html` locally or use the GitHub Pages workflow.
 
 ## Disclaimer
 
