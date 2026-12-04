@@ -12,6 +12,7 @@ Live prototype: https://<scrubbed-url-domain>/connection-doctor/
 - Output separates **Confirmed**, **Probable layer**, and **Unknown** instead of claiming an RCA from a single error string.
 - Privacy scrubber detects common emails, GUIDs, URLs, bearer/JWT tokens, and secret-shaped text and can redact them locally.
 - GUIDs and long IDs (Activity ID, Request ID) are ignored when matching, so digits inside them are not mistaken for HTTP 401/403/429.
+- Recommended checks and audit findings link ("How to") to the matching public Microsoft Learn guide, opened in a new tab.
 - The Desktop refresh / Gateway / Authentication selections add context-specific notes to the result, and other matched signals are listed below the primary one.
 
 ### Configuration Audit

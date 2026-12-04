@@ -34,94 +34,139 @@ const rules = [
   {m: /refresh failed|last refresh failed/i, c: 'Generic refresh failure', l: 'Unknown until more evidence'}
 ];
 
+// Public Microsoft Learn guides. Connection Doctor is independent; these links only point to public documentation.
+const L = 'https://learn.microsoft.com/en-us/';
+const G = {
+  refreshData: L + 'power-bi/connect-data/refresh-data',
+  cloudSources: L + 'power-bi/connect-data/refresh-data#accessing-cloud-data-sources',
+  onPremSources: L + 'power-bi/connect-data/refresh-data#connecting-to-on-premises-data-sources',
+  queryParams: L + 'power-bi/connect-data/refresh-data#configuring-query-parameters',
+  dynamicSources: L + 'power-bi/connect-data/refresh-data#refresh-and-dynamic-data-sources',
+  refreshHistory: L + 'power-bi/connect-data/refresh-data#checking-refresh-status-and-history',
+  settingsPane: L + 'power-bi/connect-data/service-semantic-model-settings-pane',
+  tshootRefresh: L + 'power-bi/connect-data/refresh-troubleshooting-refresh-scenarios',
+  oauthRefresh: L + 'power-bi/connect-data/refresh-troubleshooting-refresh-scenarios#refresh-fails-when-updating-data-from-sources-that-use-microsoft-entra-id-oauth',
+  expiredCreds: L + 'power-bi/connect-data/refresh-troubleshooting-refresh-scenarios#data-refresh-failure-because-of-password-change-or-expired-credentials',
+  forbidden: L + 'power-bi/connect-data/refresh-troubleshooting-refresh-scenarios#access-to-the-resource-is-forbidden',
+  refreshTimeout: L + 'power-bi/connect-data/refresh-troubleshooting-refresh-scenarios#scheduled-refresh-time-out',
+  refreshDisabled: L + 'power-bi/connect-data/refresh-troubleshooting-refresh-scenarios#scheduled-refresh-disabled',
+  outOfMemory: L + 'power-bi/connect-data/refresh-troubleshooting-refresh-scenarios#semantic-model-refresh-fails-with-out-of-memory-errors',
+  scheduledRefresh: L + 'power-bi/connect-data/refresh-scheduled-refresh',
+  sharedConnections: L + 'power-bi/connect-data/service-create-share-cloud-data-sources',
+  gatewayMapping: L + 'power-bi/connect-data/service-gateway-sql-tutorial',
+  conditionalAccess: L + 'entra/identity/conditional-access/troubleshoot-conditional-access',
+  gwTshootPbi: L + 'power-bi/connect-data/service-gateway-onprem-tshoot',
+  gwTshoot: L + 'data-integration/gateway/service-gateway-tshoot',
+  gwComm: L + 'data-integration/gateway/service-gateway-communication',
+  gwPersonal: L + 'power-bi/connect-data/service-admin-troubleshooting-power-bi-personal-gateway',
+  webContents: L + 'powerquery-m/web-contents',
+  webConnector: L + 'power-query/connectors/web/web',
+  privacyFirewall: L + 'power-query/data-privacy-firewall',
+  queryFolding: L + 'power-bi/guidance/power-query-folding',
+  queryDiagnostics: L + 'power-query/query-diagnostics',
+  incremental: L + 'power-bi/connect-data/incremental-refresh-overview',
+  capacityMetrics: L + 'fabric/enterprise/metrics-app-install',
+  capacityErrors: L + 'fabric/enterprise/capacity-planning-troubleshoot-errors',
+  pqErrors: L + 'power-query/dealing-with-errors'
+};
+
+// Each step is [text, guide URL]; a step without a fitting public guide is a plain string.
 const steps = {
   'Authentication / OAuth token': [
-    'Open the semantic model settings in the Power BI Service, go to Data source credentials and sign in again (Edit credentials) with the intended account.',
-    'Check whether that account recently changed its password, lost access, or is affected by MFA, Conditional Access or token lifetime policies.',
-    'For production models, consider a service principal or a shared connection instead of a personal OAuth sign-in.',
-    'Run one controlled refresh after re-authenticating and confirm it succeeds before changing anything else.'
+    ['Open the semantic model settings in the Power BI Service, go to Data source credentials and sign in again (Edit credentials) with the intended account.', G.expiredCreds],
+    ['Check whether that account recently changed its password, lost access, or is affected by MFA, Conditional Access or token lifetime policies.', G.conditionalAccess],
+    ['Check whether the refresh runs longer than the OAuth token lifetime; long loads can fail with a credentials error.', G.oauthRefresh],
+    ['For production models, consider a service principal or a shared connection instead of a personal OAuth sign-in.', G.sharedConnections],
+    ['Run one controlled refresh after re-authenticating and confirm it succeeds before changing anything else.', G.refreshHistory]
   ],
   'OAuth configuration / connector': [
-    'Confirm the data source URL/resource matches what the connector expects (no typos, correct tenant or region).',
-    'Re-enter the OAuth credentials for that exact data source in the semantic model settings.',
-    'Check that the connector supports OAuth for this source in the Service, not only in Desktop.'
+    ['Confirm the data source URL/resource matches what the connector expects (no typos, correct tenant or region).', G.tshootRefresh],
+    ['Re-enter the OAuth credentials for that exact data source in the semantic model settings.', G.cloudSources],
+    ['Check that the connector supports OAuth for this source in the Service, not only in Desktop.', G.oauthRefresh]
   ],
   'Stored credentials / connection': [
-    'Open Data source credentials (or the gateway/cloud connection) and re-enter the credentials.',
-    'Confirm the account is not locked, expired, or missing permissions on the source.',
-    'Verify the model is bound to the connection you just updated, then run one controlled refresh.'
+    ['Open Data source credentials (or the gateway/cloud connection) and re-enter the credentials.', G.expiredCreds],
+    ['Confirm the account is not locked, expired, or missing permissions on the source.', G.forbidden],
+    ['Verify the model is bound to the connection you just updated, then run one controlled refresh.', G.settingsPane]
   ],
   Authentication: [
-    'Verify the exact identity and credential used by Service.',
-    'Check token audience/scope or credential validity.',
-    'Run one controlled refresh after one change.'
+    ['Verify the exact identity and credential used by Service.', G.cloudSources],
+    ['Check token audience/scope or credential validity.', G.expiredCreds],
+    ['Run one controlled refresh after one change.', G.refreshHistory]
   ],
   Authorization: [
-    'Confirm the affected identity.',
+    ['Confirm the affected identity.', G.forbidden],
     'Validate source permissions and object scope.',
-    'Check Service-side policy differences.'
+    ['Check Service-side policy differences.', G.conditionalAccess]
   ],
   DNS: [
     'Confirm the exact hostname.',
-    'Compare name resolution from the actual refresh execution path.',
-    'Escalate managed DNS filtering when environments differ.'
+    ['Compare name resolution from the actual refresh execution path.', G.gwTshoot],
+    ['Escalate managed DNS filtering when environments differ.', G.gwComm]
   ],
   'On-premises data gateway': [
-    'Verify the intended gateway cluster is online.',
-    'Verify semantic model mapping to the intended connection.',
-    'Check source reachability from the gateway host.'
+    ['Verify the intended gateway cluster is online.', G.gwTshootPbi],
+    ['Verify semantic model mapping to the intended connection.', G.gatewayMapping],
+    ['Check source reachability from the gateway host.', G.gwComm]
   ],
   'Source API': [
-    'Honor Retry-After when present.',
+    ['Honor Retry-After when present.', G.webContents],
     'Reduce request frequency.',
-    'Validate pagination and retry logic.'
+    ['Validate pagination and retry logic.', G.webConnector]
   ],
   'Schema drift': [
     'Inspect current source schema.',
-    'Locate the first step referencing the missing field.',
+    ['Locate the first step referencing the missing field.', G.pqErrors],
     'Confirm whether the source change is intentional.'
   ],
   'Source / query execution': [
-    'Check how long the same query runs directly against the source.',
-    'Look for missing query folding or heavy steps that pull too much data.',
-    'Compare with the refresh timeout limits of the Service/capacity and reduce the work (filters, incremental refresh).'
+    ['Check how long the same query runs directly against the source.', G.queryDiagnostics],
+    ['Look for missing query folding or heavy steps that pull too much data.', G.queryFolding],
+    ['Compare with the refresh timeout limits of the Service/capacity and reduce the work (filters, incremental refresh).', G.refreshTimeout]
   ],
   'Network / endpoint': [
     'Confirm the server name and port.',
-    'Test reachability from the actual refresh path (gateway host or cloud).',
-    'Check firewalls and IP allow-lists on the source.'
+    ['Test reachability from the actual refresh path (gateway host or cloud).', G.gwComm],
+    ['Check firewalls and IP allow-lists on the source.', G.gwTshoot]
   ],
   'Transport security': [
     'Check the certificate chain and expiry on the source endpoint.',
-    'Confirm the refresh path (gateway host) trusts the issuing CA.',
+    ['Confirm the refresh path (gateway host) trusts the issuing CA.', G.gwTshoot],
     'Avoid disabling encryption as a fix; correct the certificate instead.'
   ],
   'Power Query privacy': [
-    'Review privacy levels of every source combined in the query.',
-    'Make sure Desktop and Service use the same privacy level settings.',
-    'Restructure queries so sources are combined in a supported way.'
+    ['Review privacy levels of every source combined in the query.', G.privacyFirewall],
+    ['Make sure Desktop and Service use the same privacy level settings.', G.settingsPane],
+    ['Restructure queries so sources are combined in a supported way.', G.privacyFirewall]
   ],
   'Power Query refreshability': [
-    'Find the step that builds a URL or path dynamically.',
-    'Use a static base URL with RelativePath/Query options so the Service can validate the source.',
-    'Re-publish and confirm the source shows up in Data source credentials.'
+    ['Find the step that builds a URL or path dynamically.', G.dynamicSources],
+    ['Use a static base URL with RelativePath/Query options so the Service can validate the source.', G.webContents],
+    ['Re-publish and confirm the source shows up in Data source credentials.', G.cloudSources]
   ],
   'Refresh configuration': [
-    'Check the scheduled refresh settings of the semantic model.',
-    'Look at the refresh history for repeated failures that disabled it.',
-    'Fix the underlying failure before re-enabling the schedule.'
+    ['Check the scheduled refresh settings of the semantic model.', G.scheduledRefresh],
+    ['Look at the refresh history for repeated failures that disabled it.', G.refreshDisabled],
+    ['Fix the underlying failure before re-enabling the schedule.', G.tshootRefresh]
   ],
   'Capacity / mashup resource': [
-    'Check capacity metrics around the refresh time.',
-    'Reduce data volume or split the refresh (incremental refresh, fewer parallel tables).',
-    'Retry outside peak hours to confirm resource pressure.'
+    ['Check capacity metrics around the refresh time.', G.capacityMetrics],
+    ['Reduce data volume or split the refresh (incremental refresh, fewer parallel tables).', G.incremental],
+    ['Retry outside peak hours to confirm resource pressure.', G.outOfMemory]
   ]
 };
 const genericSteps = [
   'Preserve the complete underlying error and affected identity/source.',
-  'Validate the configuration at the identified layer.',
-  'Change one variable at a time and run a controlled retest.'
+  ['Validate the configuration at the identified layer.', G.tshootRefresh],
+  ['Change one variable at a time and run a controlled retest.', G.refreshHistory]
 ];
+
+function stepHtml(step) {
+  const [text, url] = Array.isArray(step) ? step : [step, ''];
+  if (!url) return esc(text);
+  return `${esc(text)} <a class="guide" href="${esc(url)}" target="_blank" rel="noopener noreferrer">How to</a>`;
+}
+const guideNote = '<p class="privacy">"How to" links open public Microsoft Learn documentation in a new tab. Connection Doctor is not affiliated with Microsoft.</p>';
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c]));
@@ -194,7 +239,7 @@ function analyze() {
   const s = steps[r.l] || genericSteps;
   const others = matches.slice(1, 4);
   const othersHtml = others.length ? `<h3>Other signals in the text</h3><ul>${others.map(x => `<li>${esc(x.c)} (${esc(x.l)})</li>`).join('')}</ul>` : '';
-  out.innerHTML = `<h2>${esc(r.c)}</h2><div class="facts"><div class="fact"><small>Confirmed</small>Pattern matched in supplied text.</div><div class="fact"><small>Probable layer</small>${esc(r.l)}</div><div class="fact"><small>Unknown</small>Exact root cause until checks are completed.</div></div><h3>Recommended checks</h3><ol>${s.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${notesHtml}${othersHtml}`;
+  out.innerHTML = `<h2>${esc(r.c)}</h2><div class="facts"><div class="fact"><small>Confirmed</small>Pattern matched in supplied text.</div><div class="fact"><small>Probable layer</small>${esc(r.l)}</div><div class="fact"><small>Unknown</small>Exact root cause until checks are completed.</div></div><h3>Recommended checks</h3><ol>${s.map(x => `<li>${stepHtml(x)}</li>`).join('')}</ol>${guideNote}${notesHtml}${othersHtml}`;
 }
 
 let config = null;
@@ -246,6 +291,16 @@ function audit(c) {
   return f;
 }
 
+const auditGuides = {
+  'Server environment': G.queryParams,
+  'Database environment': G.queryParams,
+  'Connection mapping': G.settingsPane,
+  'Gateway mapping': G.gatewayMapping,
+  Authentication: G.sharedConnections,
+  'Credentials configured': G.cloudSources,
+  'Environment parameter': G.queryParams
+};
+
 function isConfig(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
@@ -260,9 +315,9 @@ function renderAudit() {
   if (!isConfig(config)) { clearAudit(); $('fileState').textContent = 'Invalid configuration: expected a single JSON object (see Expected JSON format).'; return; }
   const f = audit(config), cnt = s => f.filter(x => x.s === s).length, out = $('auditResult');
   out.classList.remove('hidden');
-  out.innerHTML = `<hr><h3>${esc(config.model || 'Configuration')} audit</h3><p><b>${cnt('pass')} passed · ${cnt('warning')} warnings · ${cnt('error')} errors</b></p>${f.map(x => `<p><b>${esc(x.s.toUpperCase())} · ${esc(x.t)}</b><br>${esc(x.m)}${x.why ? `<br><span class="privacy">${esc(x.why)}</span>` : ''}</p>`).join('')}<button id="exportReport" class="secondary">Export report</button>`;
+  out.innerHTML = `<hr><h3>${esc(config.model || 'Configuration')} audit</h3><p><b>${cnt('pass')} passed · ${cnt('warning')} warnings · ${cnt('error')} errors</b></p>${f.map(x => `<p><b>${esc(x.s.toUpperCase())} · ${esc(x.t)}</b><br>${esc(x.m)}${x.why ? `<br><span class="privacy">${esc(x.why)}</span>${auditGuides[x.t] ? ` <a class="guide" href="${esc(auditGuides[x.t])}" target="_blank" rel="noopener noreferrer">How to</a>` : ''}` : ''}</p>`).join('')}${f.some(x => x.why && auditGuides[x.t]) ? guideNote : ''}<button id="exportReport" class="secondary">Export report</button>`;
   $('exportReport').onclick = () => {
-    const txt = ['# Connection Doctor Audit', '', ...f.map(x => `- ${x.s.toUpperCase()} | ${x.t}: ${x.m}${x.why ? `\n  - ${x.why}` : ''}`)].join('\n');
+    const txt = ['# Connection Doctor Audit', '', ...f.map(x => `- ${x.s.toUpperCase()} | ${x.t}: ${x.m}${x.why ? `\n  - ${x.why}${auditGuides[x.t] ? ` Guide: ${auditGuides[x.t]}` : ''}` : ''}`)].join('\n');
     const b = new Blob([txt], {type: 'text/markdown'}), a = document.createElement('a');
     a.href = URL.createObjectURL(b);
     a.download = 'connection-doctor-audit.md';
