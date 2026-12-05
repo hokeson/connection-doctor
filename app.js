@@ -7,7 +7,16 @@ const LONG_ID_RE = /\b(?=[0-9a-f]*\d)[0-9a-f]{12,}\b/ig;
 const rules = [
   {m: /DMTS_OAuthTokenRefreshFailedError|refresh token (has )?expired/i, c: 'OAuth token refresh failed', l: 'Authentication / OAuth token'},
   {m: /DMTS_OAuthFailedToGetResourceIdError/i, c: 'OAuth resource unavailable', l: 'OAuth configuration / connector'},
-  {m: /missing credentials|invalid credentials|credentials.*invalid|credentials.*expired/i, c: 'Credentials issue', l: 'Stored credentials / connection'},
+  // Errors documented on the public "Troubleshoot on-premises data gateways" page; kept before the generic gateway rule.
+  {m: /DM_GWPipeline_Gateway_DataSourceAccessError|gateway can.?t access the on-premises data source|gateway cannot access the on-premises data source/i, c: 'Gateway reached, data source not accessible', l: 'Gateway → data source access'},
+  {m: /DM_GWPipeline_Gateway_SpooledOperationMissing|SpooledOperationMissing/i, c: 'Gateway restarted during refresh', l: 'Gateway service stability'},
+  {m: /DM_GWPipeline_UnknownError|unknown error in data gateway/i, c: 'Unknown error in data gateway', l: 'Gateway → source connectivity'},
+  {m: /don.?t have any gateway installed or configured for the data sources|do not have access to our data source via an on-premises data gateway/i, c: 'No matching gateway data source', l: 'Gateway data source mapping'},
+  {m: /uncompressed data on the gateway client has exceeded the limit/i, c: 'Gateway uncompressed data limit exceeded', l: 'Gateway data volume'},
+  {m: /server name provided doesn.?t match the server name on the SQL Server SSL certificate/i, c: 'Server name does not match the SSL certificate', l: 'Gateway TLS / server name'},
+  {m: /FailedToImpersonateUserException|ImpersonationLevel:\s*Identification/i, c: 'Kerberos impersonation failed', l: 'Gateway Kerberos SSO'},
+  {m: /cannot connect to the database|cannot open database .* requested by the login/i, c: 'Database not accessible', l: 'Database access'},
+  {m: /missing credentials|invalid credentials|invalid connection credentials|login failed for user|credentials.*invalid|credentials.*expired/i, c: 'Credentials issue', l: 'Stored credentials / connection'},
   {m: /gateway.*(offline|unreachable|not reachable|could not be reached|cannot be reached|unavailable|not responding)|offline.*gateway|DM_GWPipeline_Gateway\w*/i, c: 'Gateway unavailable', l: 'On-premises data gateway'},
   {m: /\b429\b|too many requests|rate.?limit/i, c: 'HTTP 429 / throttling', l: 'Source API'},
   {m: /\b401\b|unauthorized/i, c: 'HTTP 401 / Unauthorized', l: 'Authentication'},
@@ -56,6 +65,10 @@ const G = {
   gatewayMapping: L + 'power-bi/connect-data/service-gateway-sql-tutorial',
   conditionalAccess: L + 'entra/identity/conditional-access/troubleshoot-conditional-access',
   gwTshootPbi: L + 'power-bi/connect-data/service-gateway-onprem-tshoot',
+  gwDataSources: L + 'power-bi/connect-data/service-gateway-onprem-tshoot#data-sources',
+  gwSemanticModels: L + 'power-bi/connect-data/service-gateway-onprem-tshoot#semantic-models',
+  gwKerberos: L + 'power-bi/connect-data/service-gateway-onprem-tshoot#kerberos',
+  gwLogs: L + 'power-bi/connect-data/service-gateway-onprem-tshoot#export-logs-for-a-support-ticket',
   gwTshoot: L + 'data-integration/gateway/service-gateway-tshoot',
   gwComm: L + 'data-integration/gateway/service-gateway-communication',
   gwPersonal: L + 'power-bi/connect-data/service-admin-troubleshooting-power-bi-personal-gateway',
@@ -103,6 +116,47 @@ const steps = {
     'Confirm the exact hostname.',
     ['Compare name resolution from the actual refresh execution path.', G.gwTshoot],
     ['Escalate managed DNS filtering when environments differ.', G.gwComm]
+  ],
+  'Gateway → data source access': [
+    ['The gateway is online; the problem is between the gateway and the source. First validate the data source details (server, database, authentication) in the gateway connection.', G.gwDataSources],
+    ['Look for the underlying message under the error. "EffectiveUserName ... is not valid" means the account needs server admin rights on Analysis Services.', G.gwDataSources],
+    ['"The username or password is incorrect" can mean the Analysis Services service account lacks the TGGAU attribute, or the server is in a domain without a two-way trust.', G.gwDataSources],
+    ['Test connectivity to the source from the gateway machine itself, then collect gateway logs if it still fails.', G.gwLogs]
+  ],
+  'Gateway service stability': [
+    ['Check the gateway service logs for a restart around the time of the error.', G.gwLogs],
+    ['If the gateway VM was cloned after installation, do a fresh gateway install on the new host instead.', G.gwSemanticModels],
+    'Run one controlled refresh once the gateway service is stable.'
+  ],
+  'Gateway → source connectivity': [
+    ['Test connectivity to the data source from the gateway machine.', G.gwDataSources],
+    ['Check Event Viewer > Applications and Services Logs > On-premises data gateway Service.', G.gwDataSources],
+    ['Collect and export gateway logs if the cause is still unclear.', G.gwLogs]
+  ],
+  'Gateway data source mapping': [
+    ['Add every on-premises data source of the model to the gateway as a data source/connection.', G.gwDataSources],
+    ['Make sure server and database names match exactly between the PBIX and the gateway data source (use the same IP or FQDN in both).', G.gwSemanticModels],
+    ['Confirm your account is in the Users tab of that gateway data source, then sign out and back in or clear the browser cache.', G.gwSemanticModels]
+  ],
+  'Gateway data volume': [
+    ['Find the table whose uncompressed data per segment exceeds the gateway limit.', G.gwSemanticModels],
+    ['Remove unused high-cardinality text columns, use surrogate keys, or filter/partition history.', G.gwSemanticModels],
+    ['Consider DirectQuery or incremental refresh for very large fact tables.', G.incremental]
+  ],
+  'Gateway TLS / server name': [
+    ['Use the server FQDN (the name on the certificate), not the NetBIOS name.', G.gwSemanticModels],
+    ['Change it in both the gateway data source and the PBIX, then republish.', G.gwSemanticModels],
+    'Run one controlled refresh to confirm.'
+  ],
+  'Gateway Kerberos SSO': [
+    ['Set up an SPN for the gateway service account and configure constrained delegation in Active Directory.', G.gwKerberos],
+    ['Confirm the impersonated user is a valid Active Directory account and that cross-domain trusts exist.', G.gwKerberos],
+    ['Enable additional gateway logging, reproduce, and check the impersonation entries.', G.gwLogs]
+  ],
+  'Database access': [
+    ['Verify the database name in the connection.', G.gwDataSources],
+    ['Confirm the login has permission to open that database.', G.gwDataSources],
+    'Run one controlled refresh after the change.'
   ],
   'On-premises data gateway': [
     ['Verify the intended gateway cluster is online.', G.gwTshootPbi],
@@ -215,8 +269,8 @@ function contextNotes(rule) {
   if (desktop === 'yes') notes.push('Refresh works in Desktop, so the difference is most likely on the Service side (stored credentials, gateway/connection mapping, privacy levels, or the identity used by the Service).');
   if (desktop === 'no') notes.push('Refresh also fails in Desktop, so start with the source, the query, or the credentials themselves before looking at Service configuration.');
   if (gw === 'personal') notes.push('A personal gateway runs under one user and one machine; check that the machine is on and the user is still signed in.');
-  if (gw === 'none' && rule && rule.l === 'On-premises data gateway') notes.push('You selected no gateway, but the error mentions one. Check whether the model is actually mapped to a gateway connection.');
-  if (gw === 'standard' && rule && rule.l === 'On-premises data gateway') notes.push('Check the standard gateway cluster status and every member in it, not only the primary node.');
+  if (gw === 'none' && rule && /gateway/i.test(rule.l)) notes.push('You selected no gateway, but the error mentions one. Check whether the model is actually mapped to a gateway connection.');
+  if (gw === 'standard' && rule && /gateway/i.test(rule.l)) notes.push('Check the standard gateway cluster status and every member in it, not only the primary node.');
   if (auth === 'oauth' && rule && /OAuth/.test(rule.l)) notes.push('OAuth2 sign-ins are tied to a user and their token can expire or be revoked; re-authentication is the usual first step.');
   if (auth === 'sp' && rule && /OAuth|credentials/i.test(rule.l)) notes.push('With a service principal, check that its client secret or certificate has not expired and that it still has access to the source.');
   if (auth === 'basic' && rule && /credentials|Authentication/i.test(rule.l)) notes.push('With Basic authentication, check whether the password changed or the account was locked.');
