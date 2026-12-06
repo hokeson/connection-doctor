@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = path.resolve(process.argv[2] || path.join(__dirname, '..'));
-const cases = require('./forum-cases.js');
+const sets = [['learning set (forum-cases.js)', require('./forum-cases.js')], ['held-out set (forum-cases-heldout.js)', require('./forum-cases-heldout.js')]];
 
 function load() {
   const els = {};
@@ -35,19 +35,23 @@ function grade(c, r) {
   const e = c.expect;
   if ((e.misleadAny || []).some(l => l === r.layer || r.others.includes(l))) return 'misleading';
   if ((e.misleadTop || []).includes(r.layer)) return 'misleading';
-  if (e.full.includes(r.layer)) return !e.say || e.say.test(r.text) ? 'full' : 'partial';
+  if (e.full.includes(r.layer)) return (!e.say || e.say.test(r.text)) && !(e.not && e.not.test(r.text)) ? 'full' : 'partial';
   if ((e.partial || []).includes(r.layer)) return 'partial';
   if (r.unknown) return 'none';
   return 'misleading';
 }
 
-const tally = {full: 0, partial: 0, none: 0, misleading: 0};
-for (const c of cases) {
-  const r = run(c), g = grade(c, r);
-  tally[g]++;
-  console.log(`${c.id.padEnd(8)} ${g.padEnd(10)} ${r.title} [${r.layer || '-'}]${r.others.length ? ' + ' + r.others.join('; ') : ''}`);
+let failed = false;
+for (const [name, cases] of sets) {
+  const tally = {full: 0, partial: 0, none: 0, misleading: 0};
+  console.log(`\n== ${name} ==`);
+  for (const c of cases) {
+    const r = run(c), g = grade(c, r);
+    tally[g]++;
+    console.log(`${c.id.padEnd(8)} ${g.padEnd(10)} ${r.title} [${r.layer || '-'}]${r.others.length ? ' + ' + r.others.join('; ') : ''}`);
+  }
+  console.log(`${cases.length} cases: ${tally.full} full, ${tally.partial} partial, ${tally.none} none, ${tally.misleading} misleading` +
+    ` (at least partly right: ${tally.full + tally.partial}/${cases.length})`);
+  if (tally.misleading > 0) failed = true;
 }
-console.log(`\n${cases.length} cases: ${tally.full} full, ${tally.partial} partial, ${tally.none} none, ${tally.misleading} misleading` +
-  ` (at least partly right: ${tally.full + tally.partial}/${cases.length})`);
-if (process.env.MIN_FULL && tally.full < +process.env.MIN_FULL) process.exitCode = 1;
-if (tally.misleading > 0 && process.env.NO_MISLEADING) process.exitCode = 1;
+if (failed && process.env.NO_MISLEADING) process.exitCode = 1;

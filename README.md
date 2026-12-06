@@ -15,6 +15,7 @@ Live prototype: https://<scrubbed-url-domain>/connection-doctor/
 - Recommended checks and audit findings link ("How to") to the matching public Microsoft Learn guide, opened in a new tab.
 - The Desktop refresh / Gateway / Authentication / "When does it fail?" selections add context-specific notes and steps (for example: only sometimes, only scheduled, all models at once).
 - The underlying error message (`UnderlyingErrorMessage`, `<ccon>`, `ValueError` details) is diagnosed first. Wrapper codes such as `DM_GWPipeline_*` only say where the refresh failed; when nothing more specific is recognised, the result says so instead of guessing.
+- Errors that do not come from a refresh (publishing, opening or creating a model, access requests) are named as out of scope instead of being mapped to refresh rules.
 - Specific causes (for example a dropped connection, HTTP 5xx, locked source file, AADSTS codes) rank above the kind of source (Snowflake, PostgreSQL, ...), which ranks above generic wrapper texts.
 
 ### Configuration Audit
@@ -97,7 +98,7 @@ No build step is required. Open `index.html` locally or use the GitHub Pages wor
 The diagnosis engine is in `engine.js` (no DOM); `app.js` renders it. Checks with Node:
 
 - `node tests/sanity.js`: regex pitfalls and the TESTING.md scenarios.
-- `node tests/regression.js`: 23 public community forum cases (`tests/forum-cases.js`) graded full / partial / none / misleading. Pass a folder with an older version of the app to compare (`node tests/regression.js /path/to/old-checkout`).
+- `node tests/regression.js`: public community forum cases graded full / partial / none / misleading, in two sets: the learning set the rules were written from (`tests/forum-cases.js`, 23 threads) and a held-out set of unsolved threads tested before the rules were changed for them (`tests/forum-cases-heldout.js`, 10 threads). Add new threads to a held-out set first, with expectations written before changing rules. Pass a folder with an older version of the app to compare (`node tests/regression.js /path/to/old-checkout`).
 
 ## Disclaimer
 
