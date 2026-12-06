@@ -12,6 +12,8 @@ const LONG_ID_RE = /\b(?=[0-9a-f]*\d)[0-9a-f]{12,}\b/ig;
 //   3 = wrapper codes and generic texts: say where it failed, not why
 // Within a tier, a match in the underlying (inner) error message wins over a match elsewhere, then rule order.
 const rules = [
+  // Not refresh errors: publishing, opening or creating a model, access requests. Say so instead of guessing a refresh cause.
+  {t: 0, m: /ModelOperatorOperationFailedException|PowerBIEntityNotFound|CapacityDoesNotSupportPremiumFiles|Cannot load model|\bpublish(ing)?\b[^.]{0,40}\b(failed|error)|failed to publish|access request|approv\w* (an |the )?access/i, c: 'Not a refresh error', l: 'Outside refresh (publish, model or access)'},
   {t: 0, m: /PowerPlatformDataflows/i, c: 'Dataflow storage or compute engine error (service side)', l: 'Dataflow internal storage (service side)'},
 
   {m: /\bAADSTS\d{5,8}\b/, c: 'Microsoft Entra sign-in error (AADSTS code)', l: 'Entra ID sign-in (AADSTS)'},
@@ -26,7 +28,7 @@ const rules = [
   {m: /server name provided doesn.?t match the server name on the SQL Server SSL certificate/i, c: 'Server name does not match the SSL certificate', l: 'Gateway TLS / server name'},
   {m: /FailedToImpersonateUserException|ImpersonationLevel:\s*Identification/i, c: 'Kerberos impersonation failed', l: 'Gateway Kerberos SSO'},
   {m: /GatewayUnreachable|gateway.*(offline|unreachable|not reachable|could not be reached|cannot be reached|can.?t be reached|unavailable|not responding)|offline.*gateway/i, c: 'Gateway unavailable', l: 'On-premises data gateway'},
-  {m: /Job instance failed without detail error|(error )?code\W{0,3}20302\b|ModelBuilderEvaluationCancellationResult|Refresh Dataflow failed with status/i, c: 'Dataflow or Fabric item failed', l: 'Dataflow / Fabric item'},
+  {m: /Job instance failed without detail error|(error )?code\W{0,3}20302\b|ModelBuilderEvaluationCancellationResult|Refresh Dataflow failed with status|storageAccess/i, c: 'Dataflow or Fabric item failed', l: 'Dataflow / Fabric item'},
   {m: /native (database )?quer(y|ies)[^.]*(permission|approv|not supported|aren.?t supported)/i, c: 'Native database query needs approval', l: 'Native database query approval'},
   {m: /cannot connect to the database|cannot open database .* requested by the login/i, c: 'Database not accessible', l: 'Database access'},
   {m: /missing credentials|invalid credentials|InvalidConnectionCredentials|login failed for user|credentials.*invalid|credentials.*expired/i, c: 'Credentials issue', l: 'Stored credentials / connection'},
@@ -111,6 +113,10 @@ const G = {
   capacityMetrics: L + 'fabric/enterprise/metrics-app-install',
   capacityErrors: L + 'fabric/enterprise/capacity-planning-troubleshoot-errors',
   pqErrors: L + 'power-query/dealing-with-errors',
+  largeModels: L + 'power-bi/enterprise/service-premium-large-models',
+  publish: L + 'power-bi/create-reports/desktop-upload-desktop-files',
+  directQuery: L + 'power-bi/connect-data/desktop-directquery-about',
+  snowflakeOdbc: 'https://docs.snowflake.com/en/developer-guide/odbc/odbc-parameters',
   pbiKnownIssues: L + 'power-bi/troubleshoot/known-issues/power-bi-known-issues',
   fabricKnownIssues: L + 'fabric/get-started/fabric-known-issues',
   dataflowRefresh: L + 'fabric/data-factory/dataflow-gen2-refresh',
@@ -128,6 +134,12 @@ const knownIssuesStep = ['If it started suddenly without any change on your side
 
 // Each step is [text, guide URL]; a step without a fitting public guide is a plain string.
 const steps = {
+  'Outside refresh (publish, model or access)': [
+    'This error does not come from a data refresh, so the refresh checks of Connection Doctor do not apply. It comes from publishing, opening or creating a model, or from an access request in the Power BI / Fabric service.',
+    'Note the exact operation, the time and the Request ID / Activity ID shown with the error; support needs them.',
+    knownIssuesStep,
+    'Try once more in a private browser window; if it repeats, check the hints above or open a support request.'
+  ],
   'Dataflow internal storage (service side)': [
     ['DataSourceKind = PowerPlatformDataflows means the failing connection is the dataflow\'s own internal storage or compute engine, not your SQL Server or source. Changing your source or gateway will not fix it.', G.dataflowCompute],
     ['Check the Fabric known issues and service status for dataflow problems around that time.', G.fabricKnownIssues],
@@ -135,7 +147,6 @@ const steps = {
     'If it persists without changes on your side, open a support request with the Request ID and timestamp.'
   ],
   'Entra ID sign-in (AADSTS)': [
-    ['Look up the exact AADSTS code in the public Microsoft Entra error code reference; the code says what the sign-in service rejected.', G.aadsts],
     ['Sign in again for that data source (Data source credentials or the cloud/gateway connection) with the intended account.', G.expiredCreds],
     ['If the code points to a policy (MFA, Conditional Access, location), compare the sign-in conditions of the Service or gateway with your own.', G.conditionalAccess],
     ['For production, use an account or service principal whose sign-in does not depend on a person being active.', G.sharedConnections]
@@ -369,7 +380,16 @@ const unknownSteps = [
 ];
 
 // Extra steps that depend on details in the text or on the selected context. They go first.
+// s may be a function of the text, for steps that quote it.
+const aadstsCode = t => (t.match(/\bAADSTS(\d{5,8})\b/) || [])[1];
 const hints = [
+  {l: /Outside refresh/, m: /ModelOperatorOperationFailedException|\bpublish/i, s: ['Publishing failed on the service side. Check that you can still publish to that workspace (role, capacity assigned and running, model size limits) and retry; a 500 here is not caused by your data source.', G.publish]},
+  {l: /Outside refresh/, m: /CapacityDoesNotSupportPremiumFiles/i, s: ['The workspace\'s semantic model storage format (large format) and its capacity do not fit together. Check the workspace license mode and capacity, and the large semantic model storage format setting.', G.largeModels]},
+  {l: /Outside refresh/, m: /PowerBIEntityNotFound/i, s: 'PowerBIEntityNotFound: the item (model, report, workspace) was not found for you. Check that it still exists, was not moved or deleted, and that you still have access to the workspace; reopen it from the workspace list.'},
+  {l: /Outside refresh/, m: /Cannot load model/i, s: ['"Cannot load model" when a report opens: for DirectQuery or live connection models, the source must answer when the report loads. Check the source and its gateway/cloud connection for DirectQuery, then reload.', G.directQuery]},
+  {l: /Outside refresh/, m: /access request|approv\w* (an |the )?access/i, s: 'Approving an access request failed. Try approving from the item\'s Manage permissions page instead of the e-mail link, and check that the approver still has permission to share the item.'},
+  {l: /Entra ID/, m: /\bAADSTS\d{5,8}\b/, s: t => [`Your code is AADSTS${aadstsCode(t)}. Look up exactly this code (not a similar one) in the public Microsoft Entra error code reference.`, G.aadsts]},
+  {l: /Entra ID|OAuth token/, m: /AADSTS70008\b/, s: ['AADSTS70008: the stored authorization code or refresh token expired due to inactivity and Entra wants a new interactive sign-in. Delete and recreate the connection (not only edit it) and sign in again, ideally in a private window with only the intended account signed in.', G.aadsts]},
   {l: /Stored credentials/, m: /MySql|MySQL/i, s: ['For MySQL through a gateway, an "invalid credentials" error can come from a missing or wrong MySQL Connector/NET version on the gateway host. Install the version the connector requires there.', G.mysql]},
   {l: /Stored credentials/, m: /PostgreSQL|PostgreSql|Npgsql/i, s: ['For PostgreSQL through a gateway, check the Npgsql provider and TLS settings on the gateway host before re-entering credentials.', G.postgres]},
   {l: /Stored credentials/, m: /OData|Business Central|NAV|SharePoint Server|Windows/i, s: ['If Desktop works but the Service always says invalid: the server may accept only NTLM/Kerberos (Windows) authentication. Use Windows authentication on the gateway connection, or Kerberos constrained delegation for SSO.', G.gwKerberos]},
@@ -377,11 +397,15 @@ const hints = [
   {l: /Stored credentials/, ctx: c => c.auth === 'oauth' || c.pattern === 'intermittent', s: ['If the error returns after a while even though you re-entered the credentials, a token is expiring; use a service account / service principal for scheduled refresh.', G.oauthRefresh]},
   {l: /Stored credentials/, ctx: c => c.gateway === 'standard', s: ['A gateway connection is used only when server and database in the PBIX match the gateway data source exactly, including upper/lower case. Otherwise the Service shows missing or invalid credentials even though the gateway credentials are fine.', G.gwSemanticModels]},
   {l: /Stored credentials|Gateway data source mapping/, m: /Published, but disconnected/i, s: ['"Published, but disconnected" means the model is not bound to any gateway/cloud connection. Map it in Gateway and cloud connections; if no connection is offered, compare server and database names (exact spelling and case).', G.settingsPane]},
-  {l: /Entra ID|OAuth token/, m: /AADSTS700082|inactiv/i, s: ['AADSTS700082: the refresh token expired due to inactivity (not used for 90 days by default). Sign in again; for production, use a service principal or an account that refreshes regularly.', G.aadsts]},
+  {l: /Entra ID|OAuth token/, m: /AADSTS700082\b|inactive for 90/i, s: ['AADSTS700082: the refresh token expired due to inactivity (not used for 90 days by default). Sign in again; for production, use a service principal or an account that refreshes regularly.', G.aadsts]},
   {l: /Entra ID/, m: /AADSTS5007[69]/, s: ['AADSTS50076/50079: multi-factor authentication is required for this sign-in. Use an identity that is allowed to refresh without interactive MFA (service principal) or adjust the policy.', G.conditionalAccess]},
   {l: /Entra ID/, m: /AADSTS7000222|AADSTS7000215/, s: ['AADSTS7000222/7000215: the client secret is expired or wrong. Create a new secret for the app registration and update the connection.', G.aadsts]},
   {l: /Entra ID/, m: /AADSTS53003/, s: ['AADSTS53003: blocked by Conditional Access. Check the sign-in log for which policy applied to the Service or gateway location.', G.conditionalAccess]},
   {l: /Entra ID|OAuth token/, m: /forcibly closed|connection reset/i, s: ['The text also shows a dropped connection. After signing in again, if it still fails, check the network path (proxy, firewall) used for this source; routing the connection through the gateway can help when the cloud path is unstable.', G.gwProxy]},
+  {l: /Transport security/, m: /DM_GWPipeline|gateway/i, s: ['The refresh ran through an on-premises data gateway, so the gateway host must trust the certificate chain, not your PC. Check for a proxy or SSL inspection on the gateway host that replaces the certificate.', G.gwProxy]},
+  {l: /Transport security/, m: /merge|merged|combin|SharePoint|DM_GWPipeline/i, s: ['If it fails only when this source is combined with another one: a query that combines a gateway source with a cloud source is evaluated entirely on the gateway, so the cloud source is then reached from the gateway host and its certificate must be trusted there. Map the other source to a cloud connection if the combination does not need the gateway.', G.mashup]},
+  {l: /Transport security/, m: /Snowflake/i, s: ['The Snowflake ODBC driver checks certificates against its own CA bundle file (CABundleFile), not only the Windows certificate store. A corporate root CA from SSL inspection must be added to that bundle, or Snowflake hosts (SELECT SYSTEM$ALLOWLIST()) excluded from inspection.', G.snowflakeOdbc]},
+  {l: /Dataflow \/ Fabric/, m: /storageAccess|after (about |~)?\d{2,3}\s*(-\s*\d{2,3}\s*)?min|Power Automate/i, s: ['If it fails only after about an hour, or only when started from Power Automate, a token issued at the start is expiring before the end (storageAccess 403 near the end of a run). Make the run shorter (split, incremental refresh) and compare with a scheduled refresh started in the service.', G.tshootRefresh]},
   {l: /Connection dropped|Source service/, m: /Snowflake/i, s: ['Snowflake downloads larger results from cloud storage hosts (stage). Run SELECT SYSTEM$ALLOWLIST() and allow all listed hosts, including the stage hosts, through the gateway firewall/proxy and any TLS inspection.', G.snowflakeAllowlist]},
   {l: /Connection dropped/, m: /OData|Business Central|Dynamics/i, s: ['Business Central / OData sources throttle and close long requests on big tables. Filter or page large tables, load only needed columns, and avoid many parallel queries.', G.webConnector]},
   {l: /Connection dropped|Source service/, m: /PostgreSQL|PostgreSql/i, s: ['A PostgreSQL connection that drops after many minutes is often a server or firewall timeout. Shorten the load (incremental refresh) or, for cloud-hosted PostgreSQL, use a cloud connection without the gateway.', G.postgres]},
@@ -438,10 +462,12 @@ function diagnose(text, ctx) {
   const uniq = rule && (rule.t || 1) < 3 ? dedup.filter(r => r === rule || !noise.test(r.l)) : dedup;
   const notes = contextNotes(rule, c);
   if (!rule) return {rule, matches: [], inner, steps: unknownSteps, notes, specific: false};
-  const extra = hints.filter(h => h.l.test(rule.l) && (!h.m || h.m.test(clean)) && (!h.ctx || h.ctx(c))).map(h => h.s);
+  const extra = hints.filter(h => h.l.test(rule.l) && (!h.m || h.m.test(clean)) && (!h.ctx || h.ctx(c))).map(h => typeof h.s === 'function' ? h.s(clean) : h.s);
   const specific = (rule.t || 1) < 3;
   const base = steps[rule.l] || genericSteps;
-  return {rule, matches: uniq, inner, steps: specific ? [...extra, ...base] : [...extra, ...base, ...unknownSteps.slice(0, 1)], notes, specific};
+  // For out-of-scope errors the "this is not a refresh error" statement comes before any hint.
+  const ordered = rule.t === 0 && /^Outside refresh/.test(rule.l) ? [base[0], ...extra, ...base.slice(1)] : [...extra, ...base];
+  return {rule, matches: uniq, inner, steps: specific ? ordered : [...ordered, ...unknownSteps.slice(0, 1)], notes, specific};
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = {rules, steps, G, diagnose, innerMessages, forMatching, contextNotes, GUID_RE, LONG_ID_RE};

@@ -13,7 +13,10 @@ const checks = [
   ['Expression.Error: The key didn\'t match any rows in the table.', 'Schema / navigation'],
   ['DataSource.Error: Web.Contents failed to get contents from \'[URL]\' (404): Not Found', 'Power Query Web connector'],
   ['AADSTS7000222: The provided client secret keys are expired.', 'Entra ID sign-in (AADSTS)'],
-  ['Error code: DM_GWPipeline_Gateway_AdoNetProviderOpenConnectionTimeoutError', 'Gateway service / host']
+  ['Error code: DM_GWPipeline_Gateway_AdoNetProviderOpenConnectionTimeoutError', 'Gateway service / host'],
+  ['Missing credentials. Status: Published, but disconnected.', 'Stored credentials / connection'],
+  ['Publish (500): ModelOperatorOperationFailedException', 'Outside refresh (publish, model or access)'],
+  ['Web.Contents failed to get contents (503): Service Unavailable', 'Source service / transient HTTP']
 ];
 let bad = 0;
 for (const [text, want] of checks) {
