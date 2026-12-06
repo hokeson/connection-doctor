@@ -13,7 +13,9 @@ Live prototype: https://<scrubbed-url-domain>/connection-doctor/
 - Privacy scrubber detects common emails, GUIDs, URLs, bearer/JWT tokens, and secret-shaped text and can redact them locally.
 - GUIDs and long IDs (Activity ID, Request ID) are ignored when matching, so digits inside them are not mistaken for HTTP 401/403/429.
 - Recommended checks and audit findings link ("How to") to the matching public Microsoft Learn guide, opened in a new tab.
-- The Desktop refresh / Gateway / Authentication selections add context-specific notes to the result, and other matched signals are listed below the primary one.
+- The Desktop refresh / Gateway / Authentication / "When does it fail?" selections add context-specific notes and steps (for example: only sometimes, only scheduled, all models at once).
+- The underlying error message (`UnderlyingErrorMessage`, `<ccon>`, `ValueError` details) is diagnosed first. Wrapper codes such as `DM_GWPipeline_*` only say where the refresh failed; when nothing more specific is recognised, the result says so instead of guessing.
+- Specific causes (for example a dropped connection, HTTP 5xx, locked source file, AADSTS codes) rank above the kind of source (Snowflake, PostgreSQL, ...), which ranks above generic wrapper texts.
 
 ### Configuration Audit
 
@@ -24,6 +26,7 @@ Upload a JSON inventory or use `sample-config.json`. The audit checks:
 - database environment drift
 - connection ID mismatch
 - gateway mismatch
+- model vs gateway data source: server and database must match exactly, including letter case (optional `gatewayServer` / `gatewayDatabase`)
 - authentication declaration / production user-bound OAuth review
 - credentials configuration flag
 - environment parameter mismatch
@@ -46,6 +49,8 @@ Audit results can be exported locally as Markdown.
   "expectedConnectionId": "prod-sales",
   "gateway": "GW-PROD",
   "expectedGateway": "GW-PROD",
+  "gatewayServer": "sql-prod.example.com",
+  "gatewayDatabase": "Sales",
   "authentication": "ServicePrincipal",
   "credentialsConfigured": true,
   "parameters": {"Environment": "PROD"}
@@ -88,6 +93,11 @@ Initial targets:
 ## Development
 
 No build step is required. Open `index.html` locally or use the GitHub Pages workflow.
+
+The diagnosis engine is in `engine.js` (no DOM); `app.js` renders it. Checks with Node:
+
+- `node tests/sanity.js`: regex pitfalls and the TESTING.md scenarios.
+- `node tests/regression.js`: 23 public community forum cases (`tests/forum-cases.js`) graded full / partial / none / misleading. Pass a folder with an older version of the app to compare (`node tests/regression.js /path/to/old-checkout`).
 
 ## Disclaimer
 
